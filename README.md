@@ -10,6 +10,8 @@ CSS y JavaScript.
 - Seguimiento diario con estados cumplido, incumplido y omitido.
 - Historial editable, calendario heatmap, estadísticas y rachas.
 - Categorías, prioridades, búsqueda, filtros y archivo de hábitos.
+- Espacios personalizables para agrupar hábitos, como Facultad o Trabajo.
+- Creación, edición y eliminación segura de hábitos y espacios.
 - Notas diarias, estado emocional y temas claro/oscuro.
 - Persistencia completa en `localStorage`.
 - Importación y exportación de copias de seguridad en JSON.

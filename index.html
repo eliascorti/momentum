@@ -60,6 +60,7 @@
       <div class="field wide"><label for="habitName">Nombre</label><input id="habitName" name="name" maxlength="60" required placeholder="Ej. Leer 20 páginas"></div>
       <div class="form-grid">
         <div class="field"><label for="habitCategory">Categoría</label><select id="habitCategory" name="category"></select></div>
+        <div class="field"><label for="habitFolder">Espacio</label><select id="habitFolder" name="folderId"></select></div>
         <div class="field"><label for="habitIcon">Icono</label><select id="habitIcon" name="icon"><option>✓</option><option>💧</option><option>📚</option><option>🏃</option><option>🧘</option><option>🎯</option><option>💻</option><option>🌱</option></select></div>
         <div class="field"><label for="habitColor">Color</label><input id="habitColor" name="color" type="color" value="#8b5cf6"></div>
         <div class="field"><label for="habitPriority">Prioridad</label><select id="habitPriority" name="priority"><option value="low">Baja</option><option value="medium" selected>Media</option><option value="high">Alta</option></select></div>
@@ -78,6 +79,22 @@
         <div class="field"><label for="targetUnit">Unidad</label><input id="targetUnit" name="unit" maxlength="20" placeholder="páginas, km, litros"></div>
       </div>
       <div class="modal-actions"><button type="button" class="ghost-button" data-close>Cancelar</button><button class="primary-button" value="default">Guardar hábito</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="folderDialog" class="modal folder-modal">
+    <form id="folderForm" method="dialog">
+      <div class="modal-head">
+        <div><p class="eyebrow">Organizá tus hábitos</p><h2 id="folderDialogTitle">Nuevo espacio</h2></div>
+        <button type="button" class="icon-button" data-close aria-label="Cerrar">×</button>
+      </div>
+      <input type="hidden" name="id">
+      <div class="field wide"><label for="folderName">Nombre</label><input id="folderName" name="name" maxlength="40" required placeholder="Ej. Facultad"></div>
+      <div class="form-grid">
+        <div class="field"><label for="folderIcon">Icono</label><select id="folderIcon" name="icon"><option>📁</option><option>🎓</option><option>💼</option><option>🏠</option><option>💪</option><option>🌱</option><option>🎨</option><option>💰</option></select></div>
+        <div class="field"><label for="folderColor">Color</label><input id="folderColor" name="color" type="color" value="#8b5cf6"></div>
+      </div>
+      <div class="modal-actions"><button type="button" class="ghost-button" data-close>Cancelar</button><button class="primary-button" value="default">Guardar espacio</button></div>
     </form>
   </dialog>
 

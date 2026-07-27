@@ -2,7 +2,7 @@
   "use strict";
 
   const STORAGE_KEY = "momentum.data";
-  const DATA_VERSION = 2;
+  const DATA_VERSION = 3;
   const CATEGORIES = ["General", "Salud", "Disciplina", "Estudio", "Trabajo"];
   const ROUTES = {
     today: ["Tu espacio diario", "Hoy"],
@@ -18,7 +18,7 @@
   let state = loadState();
   let route = location.hash.slice(1) || "today";
   let calendarCursor = startOfMonth(new Date());
-  let habitFilter = { search: "", category: "Todas", status: "active", sort: "priority" };
+  let habitFilter = { search: "", category: "Todas", folderId: "all", status: "active", sort: "priority" };
   let historyFilter = { date: "", category: "Todas" };
   let confirmCallback = null;
   let toastTimer = null;
@@ -26,6 +26,8 @@
   const view = $("#view");
   const habitDialog = $("#habitDialog");
   const habitForm = $("#habitForm");
+  const folderDialog = $("#folderDialog");
+  const folderForm = $("#folderForm");
   const dayDialog = $("#dayDialog");
   const confirmDialog = $("#confirmDialog");
 
@@ -45,6 +47,7 @@
       version: DATA_VERSION,
       lastOpenedDate: todayKey(),
       habits: [],
+      folders: [],
       records: {},
       settings: {
         theme: "dark",
@@ -75,6 +78,7 @@
       ...data,
       version: DATA_VERSION,
       habits: Array.isArray(data.habits) ? data.habits.filter(validHabit).map(normalizeHabit) : [],
+      folders: Array.isArray(data.folders) ? data.folders.filter(validFolder).map(normalizeFolder) : [],
       records: data.records && typeof data.records === "object" && !Array.isArray(data.records) ? data.records : {},
       settings: { ...base.settings, ...(data.settings || {}) }
     };
@@ -83,6 +87,10 @@
         .filter(([date, record]) => isDateKey(date) && record && typeof record === "object")
         .map(([date, record]) => [date, normalizeRecord(date, record)])
     );
+    const folderIds = new Set(migrated.folders.map(folder => folder.id));
+    migrated.habits.forEach(habit => {
+      if (habit.folderId && !folderIds.has(habit.folderId)) habit.folderId = null;
+    });
     return migrated;
   }
 
@@ -90,11 +98,26 @@
     return habit && typeof habit.id === "string" && typeof habit.name === "string";
   }
 
+  function validFolder(folder) {
+    return folder && typeof folder.id === "string" && typeof folder.name === "string";
+  }
+
+  function normalizeFolder(folder) {
+    return {
+      id: folder.id,
+      name: folder.name.trim().slice(0, 40) || "Espacio",
+      icon: String(folder.icon || "📁").slice(0, 4),
+      color: /^#[0-9a-f]{6}$/i.test(folder.color) ? folder.color : "#8b5cf6",
+      createdAt: folder.createdAt || new Date().toISOString()
+    };
+  }
+
   function normalizeHabit(habit) {
     return {
       id: habit.id,
       name: habit.name.slice(0, 60),
       category: CATEGORIES.includes(habit.category) ? habit.category : "General",
+      folderId: typeof habit.folderId === "string" && habit.folderId ? habit.folderId : null,
       frequency: ["daily", "specific", "weekly"].includes(habit.frequency) ? habit.frequency : "daily",
       days: Array.isArray(habit.days) ? habit.days.map(Number).filter(day => day >= 0 && day <= 6) : [],
       timesPerWeek: clamp(Number(habit.timesPerWeek) || 3, 1, 7),
@@ -146,6 +169,7 @@
     $("#themeToggle").addEventListener("click", toggleTheme);
     $$("[data-close]").forEach(button => button.addEventListener("click", () => button.closest("dialog").close()));
     habitForm.addEventListener("submit", saveHabitFromForm);
+    folderForm.addEventListener("submit", saveFolderFromForm);
     $("#habitFrequency").addEventListener("change", updateHabitFormVisibility);
     $("#habitType").addEventListener("change", updateHabitFormVisibility);
     $("#confirmCancel").addEventListener("click", () => confirmDialog.close());
@@ -158,7 +182,7 @@
     window.addEventListener("hashchange", () => navigate(location.hash.slice(1) || "today", false));
     window.addEventListener("focus", reconcileDate);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) reconcileDate(); });
-    [habitDialog, dayDialog, confirmDialog].forEach(dialog => dialog.addEventListener("click", event => {
+    [habitDialog, folderDialog, dayDialog, confirmDialog].forEach(dialog => dialog.addEventListener("click", event => {
       if (event.target === dialog) dialog.close();
     }));
   }
@@ -295,6 +319,7 @@
         <button class="state-button complete ${entry.status === "complete" ? "active" : ""}" data-state="complete" data-id="${entry.habitId}" title="Cumplido">✓</button>
         <button class="state-button failed ${entry.status === "failed" ? "active" : ""}" data-state="failed" data-id="${entry.habitId}" title="No cumplido">×</button>
         <button class="state-button skipped ${entry.status === "skipped" ? "active" : ""}" data-state="skipped" data-id="${entry.habitId}" title="Omitir">—</button>
+        <button class="state-button delete-icon" data-quick-delete="${entry.habitId}" title="Eliminar hábito" aria-label="Eliminar ${escapeHtml(entry.name)}">⌫</button>
       </div>
     </article>`;
   }
@@ -319,6 +344,7 @@
       saveState();
       render();
     }));
+    $$("[data-quick-delete]", view).forEach(button => button.addEventListener("click", () => deleteHabit(button.dataset.quickDelete)));
     $("#dailyNote", view)?.addEventListener("input", debounce(event => {
       state.records[todayKey()].note = event.target.value;
       saveState();
@@ -473,9 +499,12 @@
     const habits = state.habits.filter(habit => {
       if (habitFilter.status !== "all" && habit.status !== habitFilter.status) return false;
       if (habitFilter.category !== "Todas" && habit.category !== habitFilter.category) return false;
+      if (habitFilter.folderId === "none" && habit.folderId) return false;
+      if (!["all", "none"].includes(habitFilter.folderId) && habit.folderId !== habitFilter.folderId) return false;
       return habit.name.toLowerCase().includes(habitFilter.search.toLowerCase());
     }).sort((a,b) => habitFilter.sort === "name" ? a.name.localeCompare(b.name) : habitFilter.sort === "created" ? b.createdAt.localeCompare(a.createdAt) : priority[a.priority] - priority[b.priority]);
     view.innerHTML = `
+      ${folderBoardHtml()}
       <div class="section-head">
         <div><h2>Todos tus hábitos</h2><p>${habits.length} resultados</p></div>
         <button class="primary-button" id="addHabit">＋ Agregar</button>
@@ -483,6 +512,7 @@
       <div class="filters">
         <input id="habitSearch" type="search" placeholder="Buscar hábitos..." value="${escapeHtml(habitFilter.search)}">
         <select id="habitCategoryFilter">${categoryOptions(habitFilter.category, true)}</select>
+        <select id="habitFolderFilter">${folderOptions(habitFilter.folderId, true)}</select>
         <select id="habitStatusFilter"><option value="active">Activos</option><option value="paused">Pausados</option><option value="archived">Archivados</option><option value="all">Todos</option></select>
         <select id="habitSort"><option value="priority">Por prioridad</option><option value="name">Por nombre</option><option value="created">Más recientes</option></select>
       </div>
@@ -491,9 +521,11 @@
     `;
     $("#habitStatusFilter").value = habitFilter.status;
     $("#habitSort").value = habitFilter.sort;
+    bindFolderEvents();
     $("#addHabit").addEventListener("click", () => openHabitDialog());
     $("#habitSearch").addEventListener("input", debounce(event => { habitFilter.search = event.target.value; render(); }, 180));
     $("#habitCategoryFilter").addEventListener("change", event => { habitFilter.category = event.target.value; render(); });
+    $("#habitFolderFilter").addEventListener("change", event => { habitFilter.folderId = event.target.value; render(); });
     $("#habitStatusFilter").addEventListener("change", event => { habitFilter.status = event.target.value; render(); });
     $("#habitSort").addEventListener("change", event => { habitFilter.sort = event.target.value; render(); });
     $$("[data-edit-habit]", view).forEach(button => button.addEventListener("click", () => openHabitDialog(button.dataset.editHabit)));
@@ -505,26 +537,60 @@
       render();
       showToast(habit.status === "active" ? "Hábito reactivado." : habit.status === "paused" ? "Hábito pausado." : "Hábito archivado.");
     }));
-    $$("[data-delete-habit]", view).forEach(button => button.addEventListener("click", () => confirmAction("Eliminar hábito", "Se eliminará el hábito, pero sus instantáneas seguirán visibles en el historial.", () => {
-      state.habits = state.habits.filter(item => item.id !== button.dataset.deleteHabit);
-      saveState();
-      render();
-      showToast("Hábito eliminado.");
-    })));
+    $$("[data-delete-habit]", view).forEach(button => button.addEventListener("click", () => deleteHabit(button.dataset.deleteHabit)));
     $(".empty-state button", view)?.addEventListener("click", () => openHabitDialog());
   }
 
   function manageHabitHtml(habit) {
     const frequency = habit.frequency === "daily" ? "Todos los días" : habit.frequency === "specific" ? habit.days.map(dayName).join(", ") : `${habit.timesPerWeek} veces por semana`;
+    const folder = state.folders.find(item => item.id === habit.folderId);
     return `<article class="card habit-manage-row" style="--habit-color:${habit.color}">
       <div class="habit-icon">${escapeHtml(habit.icon)}</div>
-      <div><div class="habit-name">${escapeHtml(habit.name)} ${habit.priority === "high" ? '<span class="badge high">Prioritario</span>' : ""}</div><div class="habit-meta">${escapeHtml(habit.category)} · ${frequency} · ${habit.type === "numeric" ? `${habit.target} ${escapeHtml(habit.unit)}` : "Sí o no"} · ${statusLabel(habit.status)}</div></div>
+      <div><div class="habit-name">${escapeHtml(habit.name)} ${habit.priority === "high" ? '<span class="badge high">Prioritario</span>' : ""}</div><div class="habit-meta">${folder ? `${escapeHtml(folder.icon)} ${escapeHtml(folder.name)} · ` : ""}${escapeHtml(habit.category)} · ${frequency} · ${habit.type === "numeric" ? `${habit.target} ${escapeHtml(habit.unit)}` : "Sí o no"} · ${statusLabel(habit.status)}</div></div>
       <div class="menu-actions">
         <button class="ghost-button" data-edit-habit="${habit.id}">Editar</button>
         ${habit.status === "active" ? `<button class="ghost-button" data-status-habit="${habit.id}" data-next-status="paused">Pausar</button><button class="ghost-button" data-status-habit="${habit.id}" data-next-status="archived">Archivar</button>` : `<button class="ghost-button" data-status-habit="${habit.id}" data-next-status="active">Reactivar</button>`}
         <button class="danger-button" data-delete-habit="${habit.id}">Eliminar</button>
       </div>
     </article>`;
+  }
+
+  function folderBoardHtml() {
+    return `<article class="card folder-board">
+      <div class="folder-board-head"><div><h2>Espacios</h2><p>Agrupá hábitos por área de tu vida.</p></div><button class="ghost-button" id="addFolder">＋ Nuevo espacio</button></div>
+      <div class="folder-grid">
+        <div class="folder-card ${habitFilter.folderId === "all" ? "active" : ""}" style="--folder-color:var(--accent)"><button class="folder-card-main" data-select-folder="all"><span class="folder-icon">◫</span><span class="folder-copy"><strong>Todos</strong><small>${state.habits.length} hábitos</small></span></button></div>
+        ${state.folders.map(folder => {
+          const count = state.habits.filter(habit => habit.folderId === folder.id).length;
+          return `<div class="folder-card ${habitFilter.folderId === folder.id ? "active" : ""}" style="--folder-color:${folder.color}">
+            <button class="folder-card-main" data-select-folder="${folder.id}"><span class="folder-icon">${escapeHtml(folder.icon)}</span><span class="folder-copy"><strong>${escapeHtml(folder.name)}</strong><small>${count} ${count === 1 ? "hábito" : "hábitos"}</small></span></button>
+            <div class="folder-actions"><button class="ghost-button" data-edit-folder="${folder.id}">Editar</button><button class="danger-button" data-delete-folder="${folder.id}">Eliminar</button></div>
+          </div>`;
+        }).join("")}
+      </div>
+    </article>`;
+  }
+
+  function bindFolderEvents() {
+    $("#addFolder").addEventListener("click", () => openFolderDialog());
+    $$("[data-select-folder]", view).forEach(button => button.addEventListener("click", () => {
+      habitFilter.folderId = button.dataset.selectFolder;
+      render();
+    }));
+    $$("[data-edit-folder]", view).forEach(button => button.addEventListener("click", () => openFolderDialog(button.dataset.editFolder)));
+    $$("[data-delete-folder]", view).forEach(button => button.addEventListener("click", () => {
+      const folder = state.folders.find(item => item.id === button.dataset.deleteFolder);
+      const count = state.habits.filter(habit => habit.folderId === folder.id).length;
+      confirmAction("Eliminar espacio", `${count ? `${count} ${count === 1 ? "hábito quedará" : "hábitos quedarán"} sin espacio. ` : ""}No se eliminará ningún hábito ni su historial.`, () => {
+        state.habits.forEach(habit => { if (habit.folderId === folder.id) habit.folderId = null; });
+        state.folders = state.folders.filter(item => item.id !== folder.id);
+        if (habitFilter.folderId === folder.id) habitFilter.folderId = "all";
+        saveState();
+        populateFolders();
+        render();
+        showToast("Espacio eliminado. Los hábitos se conservaron.");
+      });
+    }));
   }
 
   function renderSettings() {
@@ -598,6 +664,7 @@
     habitForm.elements.color.value = "#8b5cf6";
     habitForm.elements.timesPerWeek.value = 3;
     habitForm.elements.target.value = 1;
+    populateFolders();
     $("#habitDialogTitle").textContent = id ? "Editar hábito" : "Nuevo hábito";
     const habit = id ? state.habits.find(item => item.id === id) : null;
     if (habit) {
@@ -610,6 +677,39 @@
     updateHabitFormVisibility();
     habitDialog.showModal();
     setTimeout(() => habitForm.elements.name.focus(), 50);
+  }
+
+  function openFolderDialog(id = null) {
+    folderForm.reset();
+    folderForm.elements.id.value = "";
+    folderForm.elements.color.value = "#8b5cf6";
+    $("#folderDialogTitle").textContent = id ? "Editar espacio" : "Nuevo espacio";
+    const folder = id ? state.folders.find(item => item.id === id) : null;
+    if (folder) Object.entries(folder).forEach(([key, value]) => { if (folderForm.elements[key]) folderForm.elements[key].value = value; });
+    folderDialog.showModal();
+    setTimeout(() => folderForm.elements.name.focus(), 50);
+  }
+
+  function saveFolderFromForm(event) {
+    event.preventDefault();
+    if (!folderForm.reportValidity()) return;
+    const form = new FormData(folderForm);
+    const name = form.get("name").trim();
+    const id = form.get("id") || uid();
+    const duplicate = state.folders.some(folder => folder.id !== id && folder.name.toLowerCase() === name.toLowerCase());
+    if (duplicate) {
+      showToast("Ya existe un espacio con ese nombre.");
+      return;
+    }
+    const existing = state.folders.find(folder => folder.id === id);
+    const folder = normalizeFolder({ id, name, icon: form.get("icon"), color: form.get("color"), createdAt: existing?.createdAt || new Date().toISOString() });
+    if (existing) Object.assign(existing, folder);
+    else state.folders.push(folder);
+    saveState();
+    populateFolders();
+    folderDialog.close();
+    render();
+    showToast(existing ? "Espacio actualizado." : "Espacio creado.");
   }
 
   function updateHabitFormVisibility() {
@@ -637,6 +737,7 @@
       id,
       name: form.get("name").trim(),
       category: form.get("category"),
+      folderId: form.get("folderId") || null,
       icon: form.get("icon"),
       color: form.get("color"),
       priority: form.get("priority"),
@@ -833,10 +934,34 @@
 
   function populateCategories() {
     $("#habitCategory").innerHTML = categoryOptions("General");
+    populateFolders();
+  }
+
+  function populateFolders() {
+    const select = $("#habitFolder");
+    if (!select) return;
+    const selected = select.value;
+    select.innerHTML = folderOptions(selected);
   }
 
   function categoryOptions(selected, includeAll = false) {
     return `${includeAll ? `<option ${selected === "Todas" ? "selected" : ""}>Todas</option>` : ""}${CATEGORIES.map(category => `<option ${category === selected ? "selected" : ""}>${category}</option>`).join("")}`;
+  }
+
+  function folderOptions(selected, includeAll = false) {
+    return `${includeAll ? `<option value="all" ${selected === "all" ? "selected" : ""}>Todos los espacios</option><option value="none" ${selected === "none" ? "selected" : ""}>Sin espacio</option>` : '<option value="">Sin espacio</option>'}${state.folders.map(folder => `<option value="${folder.id}" ${folder.id === selected ? "selected" : ""}>${escapeHtml(folder.icon)} ${escapeHtml(folder.name)}</option>`).join("")}`;
+  }
+
+  function deleteHabit(id) {
+    const habit = state.habits.find(item => item.id === id);
+    if (!habit) return;
+    confirmAction("Eliminar hábito", `¿Querés eliminar “${habit.name}”? Sus registros anteriores seguirán visibles en el historial.`, () => {
+      state.habits = state.habits.filter(item => item.id !== id);
+      delete state.records[todayKey()]?.entries[id];
+      saveState();
+      render();
+      showToast("Hábito eliminado.");
+    });
   }
 
   function motivation(score, count) {
