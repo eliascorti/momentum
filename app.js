@@ -10,6 +10,7 @@
     calendar: ["Tu constancia de un vistazo", "Calendario"],
     history: ["Cada día cuenta", "Historial"],
     habits: ["Construí tu sistema", "Hábitos"],
+    spaces: ["Organizá tus áreas", "Espacios"],
     settings: ["Momentum a tu manera", "Configuración"]
   };
   const $ = (selector, root = document) => root.querySelector(selector);
@@ -198,7 +199,7 @@
 
   function render() {
     ensureTodayRecord();
-    const renderers = { today: renderToday, stats: renderStats, calendar: renderCalendar, history: renderHistory, habits: renderHabits, settings: renderSettings };
+    const renderers = { today: renderToday, stats: renderStats, calendar: renderCalendar, history: renderHistory, habits: renderHabits, spaces: renderSpaces, settings: renderSettings };
     renderers[route]();
     $("#sideStreak").textContent = `${generalStreaks().current} días`;
   }
@@ -504,30 +505,41 @@
       return habit.name.toLowerCase().includes(habitFilter.search.toLowerCase());
     }).sort((a,b) => habitFilter.sort === "name" ? a.name.localeCompare(b.name) : habitFilter.sort === "created" ? b.createdAt.localeCompare(a.createdAt) : priority[a.priority] - priority[b.priority]);
     view.innerHTML = `
-      ${folderBoardHtml()}
       <div class="section-head">
         <div><h2>Todos tus hábitos</h2><p>${habits.length} resultados</p></div>
         <button class="primary-button" id="addHabit">＋ Agregar</button>
       </div>
-      <div class="filters">
-        <input id="habitSearch" type="search" placeholder="Buscar hábitos..." value="${escapeHtml(habitFilter.search)}">
-        <select id="habitCategoryFilter">${categoryOptions(habitFilter.category, true)}</select>
-        <select id="habitFolderFilter">${folderOptions(habitFilter.folderId, true)}</select>
-        <select id="habitStatusFilter"><option value="active">Activos</option><option value="paused">Pausados</option><option value="archived">Archivados</option><option value="all">Todos</option></select>
-        <select id="habitSort"><option value="priority">Por prioridad</option><option value="name">Por nombre</option><option value="created">Más recientes</option></select>
+      <div class="card filter-panel">
+        <label class="filter-search">
+          <span class="filter-search-icon">⌕</span>
+          <input id="habitSearch" type="search" placeholder="Buscar por nombre..." value="${escapeHtml(habitFilter.search)}">
+        </label>
+        <div class="filter-grid">
+          <label class="filter-control"><span>Categoría</span><select id="habitCategoryFilter">${categoryOptions(habitFilter.category, true)}</select></label>
+          <label class="filter-control"><span>Espacio</span><select id="habitFolderFilter">${folderOptions(habitFilter.folderId, true)}</select></label>
+          <label class="filter-control"><span>Estado</span><select id="habitStatusFilter"><option value="active">Activos</option><option value="paused">Pausados</option><option value="archived">Archivados</option><option value="all">Todos</option></select></label>
+          <label class="filter-control"><span>Orden</span><select id="habitSort"><option value="priority">Prioridad</option><option value="name">Nombre A–Z</option><option value="created">Más recientes</option></select></label>
+        </div>
+        <div class="filter-footer">
+          <span class="muted">${habits.length} ${habits.length === 1 ? "hábito encontrado" : "hábitos encontrados"}</span>
+          <button class="filter-clear" id="clearHabitFilters" type="button">× Limpiar filtros</button>
+        </div>
       </div>
       <div class="section-head"><div></div></div>
       ${habits.length ? `<div class="habit-list">${habits.map(manageHabitHtml).join("")}</div>` : emptyHtml("🎯", "No hay hábitos en esta vista", "Ajustá los filtros o creá uno nuevo.", "Crear hábito")}
     `;
     $("#habitStatusFilter").value = habitFilter.status;
     $("#habitSort").value = habitFilter.sort;
-    bindFolderEvents();
     $("#addHabit").addEventListener("click", () => openHabitDialog());
     $("#habitSearch").addEventListener("input", debounce(event => { habitFilter.search = event.target.value; render(); }, 180));
     $("#habitCategoryFilter").addEventListener("change", event => { habitFilter.category = event.target.value; render(); });
     $("#habitFolderFilter").addEventListener("change", event => { habitFilter.folderId = event.target.value; render(); });
     $("#habitStatusFilter").addEventListener("change", event => { habitFilter.status = event.target.value; render(); });
     $("#habitSort").addEventListener("change", event => { habitFilter.sort = event.target.value; render(); });
+    $("#clearHabitFilters").addEventListener("click", () => {
+      habitFilter = { search: "", category: "Todas", folderId: "all", status: "active", sort: "priority" };
+      render();
+    });
     $$("[data-edit-habit]", view).forEach(button => button.addEventListener("click", () => openHabitDialog(button.dataset.editHabit)));
     $$("[data-status-habit]", view).forEach(button => button.addEventListener("click", () => {
       const habit = state.habits.find(item => item.id === button.dataset.statusHabit);
@@ -555,27 +567,40 @@
     </article>`;
   }
 
-  function folderBoardHtml() {
-    return `<article class="card folder-board">
-      <div class="folder-board-head"><div><h2>Espacios</h2><p>Agrupá hábitos por área de tu vida.</p></div><button class="ghost-button" id="addFolder">＋ Nuevo espacio</button></div>
-      <div class="folder-grid">
-        <div class="folder-card ${habitFilter.folderId === "all" ? "active" : ""}" style="--folder-color:var(--accent)"><button class="folder-card-main" data-select-folder="all"><span class="folder-icon">◫</span><span class="folder-copy"><strong>Todos</strong><small>${state.habits.length} hábitos</small></span></button></div>
-        ${state.folders.map(folder => {
-          const count = state.habits.filter(habit => habit.folderId === folder.id).length;
-          return `<div class="folder-card ${habitFilter.folderId === folder.id ? "active" : ""}" style="--folder-color:${folder.color}">
-            <button class="folder-card-main" data-select-folder="${folder.id}"><span class="folder-icon">${escapeHtml(folder.icon)}</span><span class="folder-copy"><strong>${escapeHtml(folder.name)}</strong><small>${count} ${count === 1 ? "hábito" : "hábitos"}</small></span></button>
-            <div class="folder-actions"><button class="ghost-button" data-edit-folder="${folder.id}">Editar</button><button class="danger-button" data-delete-folder="${folder.id}">Eliminar</button></div>
-          </div>`;
-        }).join("")}
+  function renderSpaces() {
+    const assigned = state.habits.filter(habit => habit.folderId).length;
+    const unassigned = state.habits.length - assigned;
+    view.innerHTML = `
+      <div class="section-head">
+        <div><h2>Tus espacios</h2><p>Agrupá hábitos por facultad, trabajo, salud o cualquier área de tu vida.</p></div>
+        <button class="primary-button" id="addFolder">＋ Nuevo espacio</button>
       </div>
+      <div class="stats-grid">
+        ${metricHtml("Espacios", state.folders.length)}
+        ${metricHtml("Hábitos organizados", assigned)}
+        ${metricHtml("Sin espacio", unassigned)}
+        ${metricHtml("Total de hábitos", state.habits.length)}
+      </div>
+      <div class="section-head"><div><h2>Carpetas</h2><p>Abrí una carpeta para ver sus hábitos.</p></div></div>
+      ${state.folders.length ? `<div class="folder-grid">${state.folders.map(folderCardHtml).join("")}</div>` : emptyHtml("📁", "Creá tu primer espacio", "Por ejemplo: Facultad, Trabajo, Salud o Proyectos.", "Crear espacio")}
+    `;
+    bindSpaceEvents();
+  }
+
+  function folderCardHtml(folder) {
+    const count = state.habits.filter(habit => habit.folderId === folder.id).length;
+    return `<article class="folder-card card" style="--folder-color:${folder.color}">
+      <button class="folder-card-main" data-open-folder="${folder.id}"><span class="folder-icon">${escapeHtml(folder.icon)}</span><span class="folder-copy"><strong>${escapeHtml(folder.name)}</strong><small>${count} ${count === 1 ? "hábito" : "hábitos"}</small></span><span aria-hidden="true">›</span></button>
+      <div class="folder-actions"><button class="ghost-button" data-edit-folder="${folder.id}">Editar</button><button class="danger-button" data-delete-folder="${folder.id}">Eliminar</button></div>
     </article>`;
   }
 
-  function bindFolderEvents() {
+  function bindSpaceEvents() {
     $("#addFolder").addEventListener("click", () => openFolderDialog());
-    $$("[data-select-folder]", view).forEach(button => button.addEventListener("click", () => {
-      habitFilter.folderId = button.dataset.selectFolder;
-      render();
+    $(".empty-state button", view)?.addEventListener("click", () => openFolderDialog());
+    $$("[data-open-folder]", view).forEach(button => button.addEventListener("click", () => {
+      habitFilter.folderId = button.dataset.openFolder;
+      navigate("habits");
     }));
     $$("[data-edit-folder]", view).forEach(button => button.addEventListener("click", () => openFolderDialog(button.dataset.editFolder)));
     $$("[data-delete-folder]", view).forEach(button => button.addEventListener("click", () => {
