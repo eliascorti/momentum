@@ -1,0 +1,36 @@
+# Sistema operativo
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Editores
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+
+# Logs y archivos temporales
+*.log
+*.tmp
+*.temp
+*.bak
+*.orig
+
+# Cobertura y resultados de pruebas
+coverage/
+test-results/
+playwright-report/
+
+# Dependencias y compilaciones futuras
+node_modules/
+dist/
+build/
+
+# Variables y configuración local
+.env
+.env.*
+!.env.example
+
+# Copias exportadas desde Momentum
+momentum-backup-*.json

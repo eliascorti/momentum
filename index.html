@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0b0d0f">
+  <title>Momentum — Habit tracker</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#today" aria-label="Ir a Hoy">
+        <span class="brand-mark">M</span>
+        <span><strong>Momentum</strong><small>Tu progreso, cada día</small></span>
+      </a>
+      <nav class="main-nav" aria-label="Navegación principal">
+        <button data-route="today"><span>◫</span> Hoy</button>
+        <button data-route="stats"><span>↗</span> Estadísticas</button>
+        <button data-route="calendar"><span>▦</span> Calendario</button>
+        <button data-route="history"><span>◷</span> Historial</button>
+        <button data-route="habits"><span>✓</span> Hábitos</button>
+        <button data-route="settings"><span>⚙</span> Configuración</button>
+      </nav>
+      <div class="sidebar-foot">
+        <div class="mini-streak"><span>🔥</span><div><strong id="sideStreak">0 días</strong><small>Racha actual</small></div></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow" id="pageEyebrow">Tu espacio diario</p>
+          <h1 id="pageTitle">Hoy</h1>
+        </div>
+        <div class="top-actions">
+          <button class="icon-button" id="themeToggle" aria-label="Cambiar tema">☼</button>
+          <button class="primary-button" id="quickAdd">＋ Nuevo hábito</button>
+        </div>
+      </header>
+      <section id="view" class="view" aria-live="polite"></section>
+    </main>
+  </div>
+
+  <nav class="bottom-nav" aria-label="Navegación móvil">
+    <button data-route="today"><span>◫</span><small>Hoy</small></button>
+    <button data-route="stats"><span>↗</span><small>Estadísticas</small></button>
+    <button data-route="calendar"><span>▦</span><small>Calendario</small></button>
+    <button data-route="history"><span>◷</span><small>Historial</small></button>
+    <button data-route="habits"><span>✓</span><small>Hábitos</small></button>
+  </nav>
+
+  <dialog id="habitDialog" class="modal">
+    <form id="habitForm" method="dialog">
+      <div class="modal-head">
+        <div><p class="eyebrow">Diseñá tu sistema</p><h2 id="habitDialogTitle">Nuevo hábito</h2></div>
+        <button type="button" class="icon-button" data-close aria-label="Cerrar">×</button>
+      </div>
+      <input type="hidden" name="id">
+      <div class="field wide"><label for="habitName">Nombre</label><input id="habitName" name="name" maxlength="60" required placeholder="Ej. Leer 20 páginas"></div>
+      <div class="form-grid">
+        <div class="field"><label for="habitCategory">Categoría</label><select id="habitCategory" name="category"></select></div>
+        <div class="field"><label for="habitIcon">Icono</label><select id="habitIcon" name="icon"><option>✓</option><option>💧</option><option>📚</option><option>🏃</option><option>🧘</option><option>🎯</option><option>💻</option><option>🌱</option></select></div>
+        <div class="field"><label for="habitColor">Color</label><input id="habitColor" name="color" type="color" value="#8b5cf6"></div>
+        <div class="field"><label for="habitPriority">Prioridad</label><select id="habitPriority" name="priority"><option value="low">Baja</option><option value="medium" selected>Media</option><option value="high">Alta</option></select></div>
+        <div class="field"><label for="habitFrequency">Frecuencia</label><select id="habitFrequency" name="frequency"><option value="daily">Todos los días</option><option value="specific">Días específicos</option><option value="weekly">Veces por semana</option></select></div>
+        <div class="field"><label for="habitType">Tipo</label><select id="habitType" name="type"><option value="boolean">Sí o no</option><option value="numeric">Objetivo numérico</option></select></div>
+      </div>
+      <div id="specificDays" class="conditional-field">
+        <span class="field-label">Días activos</span>
+        <div class="weekday-picker">
+          <label><input type="checkbox" name="days" value="1"><span>L</span></label><label><input type="checkbox" name="days" value="2"><span>M</span></label><label><input type="checkbox" name="days" value="3"><span>X</span></label><label><input type="checkbox" name="days" value="4"><span>J</span></label><label><input type="checkbox" name="days" value="5"><span>V</span></label><label><input type="checkbox" name="days" value="6"><span>S</span></label><label><input type="checkbox" name="days" value="0"><span>D</span></label>
+        </div>
+      </div>
+      <div id="weeklyTarget" class="conditional-field field"><label for="timesPerWeek">Objetivo semanal</label><input id="timesPerWeek" name="timesPerWeek" type="number" min="1" max="7" value="3"></div>
+      <div id="numericFields" class="conditional-field form-grid">
+        <div class="field"><label for="targetValue">Objetivo</label><input id="targetValue" name="target" type="number" min="0.01" step="0.01" value="1"></div>
+        <div class="field"><label for="targetUnit">Unidad</label><input id="targetUnit" name="unit" maxlength="20" placeholder="páginas, km, litros"></div>
+      </div>
+      <div class="modal-actions"><button type="button" class="ghost-button" data-close>Cancelar</button><button class="primary-button" value="default">Guardar hábito</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dayDialog" class="modal day-modal">
+    <div id="dayDialogContent"></div>
+  </dialog>
+
+  <dialog id="confirmDialog" class="modal confirm-modal">
+    <div class="modal-head"><div><p class="eyebrow">Confirmación</p><h2 id="confirmTitle">¿Estás seguro?</h2></div></div>
+    <p id="confirmMessage" class="muted"></p>
+    <div class="modal-actions"><button class="ghost-button" id="confirmCancel">Cancelar</button><button class="danger-button" id="confirmAccept">Eliminar</button></div>
+  </dialog>
+
+  <input id="importFile" type="file" accept="application/json" hidden>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>
